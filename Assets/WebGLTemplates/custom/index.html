@@ -37,6 +37,17 @@
   <canvas id="unity-canvas" tabindex="-1"></canvas>
   <script>
     const canvas = document.querySelector("#unity-canvas");
+    var unityInstance = null;
+    var lastProgressSent = -1;
+
+    function sendLoaderProgress(progress) {
+      var percentage = Math.round(progress * 100);
+      if (percentage === lastProgressSent) return;
+      lastProgressSent = percentage;
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: "UnityLoaderProgress", progress: percentage }, "*");
+      }
+    }
 
     function resizeCanvas() {
       // visualViewport is the accurate visible area on iOS; fall back to innerWidth/Height.
@@ -91,8 +102,9 @@
     var script = document.createElement("script");
     script.src = loaderUrl;
     script.onload = () => {
-      createUnityInstance(canvas, config, (progress) => {
-      }).then((unityInstance) => {
+      createUnityInstance(canvas, config, sendLoaderProgress).then((instance) => {
+        unityInstance = instance;
+        resizeCanvas();
       }).catch((message) => {
         alert(message);
       });

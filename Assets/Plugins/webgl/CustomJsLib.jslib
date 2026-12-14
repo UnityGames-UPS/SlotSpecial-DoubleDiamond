@@ -1,39 +1,9 @@
 mergeInto(LibraryManager.library, {
-    SendLogToReactNative: function (messagePtr) {
-        var message = UTF8ToString(messagePtr);
-        if (window.ReactNativeWebView) {
-          window.ReactNativeWebView.postMessage(message);
-        } 
-    },
-
     SendPostMessage: function(messagePtr) {
-      var message = UTF8ToString(messagePtr);
-      if(window.ReactNativeWebView){
-        if(message == "authToken"){
-          window.ReactNativeWebView.postMessage("if message is authtoken");
-          var injectedObjectJson = window.ReactNativeWebView.injectedObjectJson();
-          var injectedObj = JSON.parse(injectedObjectJson);
-
-          window.ReactNativeWebView.postMessage('Injected obj : ' + injectedObjectJson);
-          
-          var combinedData = JSON.stringify({
-              socketURL: injectedObj.socketURL.trim(),
-              cookie: injectedObj.token.trim(),
-              nameSpace: injectedObj.nameSpace ? injectedObj.nameSpace.trim() : ""
-          });
-
-          if (typeof SendMessage === 'function') {
-            SendMessage('SocketManager', 'ReceiveAuthToken', combinedData);
-          }
+        var message = UTF8ToString(messagePtr);
+        if (window.parent !== window) {
+            window.parent.postMessage({ type: message, data: {} }, "*");
         }
-        window.ReactNativeWebView.postMessage(message);
-      }
-      else if(window.parent){
-        if(window.parent.dispatchReactUnityEvent){
-          console.log("Inside window parent");
-          window.parent.dispatchReactUnityEvent(message); 
-        }
-      }
     },
 
     RequestFullscreen: function () {
@@ -96,14 +66,6 @@ mergeInto(LibraryManager.library, {
             }
             if (typeof unityInstance !== 'undefined' && unityInstance && unityInstance.SendMessage) {
                 return unityInstance;
-            }
-            if (window.parent && window.parent !== window) {
-                if (window.parent.unityInstance && window.parent.unityInstance.SendMessage) {
-                    return window.parent.unityInstance;
-                }
-                if (window.parent.gameInstance && window.parent.gameInstance.SendMessage) {
-                    return window.parent.gameInstance;
-                }
             }
             for (var key in window) {
                 try {
@@ -203,5 +165,67 @@ mergeInto(LibraryManager.library, {
         document.addEventListener('webkitvisibilitychange', window._unityVisibilityCallback);
         window.addEventListener('blur',  window._unityWindowBlurCallback);
         window.addEventListener('focus', window._unityWindowFocusCallback);
+    },
+
+    RegisterResizeListener: function(gameObjectNamePtr, methodNamePtr) {
+        var gameObjectName = UTF8ToString(gameObjectNamePtr);
+        var methodName = UTF8ToString(methodNamePtr);
+
+        function sendDimensionsToUnity() {
+            var viewport = window.visualViewport;
+            var width = Math.round(viewport ? viewport.width : window.innerWidth);
+            var height = Math.round(viewport ? viewport.height : window.innerHeight);
+            if (width <= 0 || height <= 0) return;
+
+            var dimensions = width + ',' + height;
+            if (typeof SendMessage === 'function') {
+                SendMessage(gameObjectName, methodName, dimensions);
+            } else if (typeof unityInstance !== 'undefined' && unityInstance && unityInstance.SendMessage) {
+                unityInstance.SendMessage(gameObjectName, methodName, dimensions);
+            }
+        }
+
+        if (window._unityResizeCallback) {
+            window.removeEventListener('resize', window._unityResizeCallback);
+            window.removeEventListener('orientationchange', window._unityResizeCallback);
+            if (window.visualViewport) {
+                window.visualViewport.removeEventListener('resize', window._unityResizeCallback);
+            }
+        }
+
+        // SwitchDisplay coalesces repeated resize events in Unity.
+        window._unityResizeCallback = sendDimensionsToUnity;
+        window.addEventListener('resize', sendDimensionsToUnity);
+        window.addEventListener('orientationchange', sendDimensionsToUnity);
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', sendDimensionsToUnity);
+        }
+        sendDimensionsToUnity();
+    },
+
+    RegisterTokenListener: function(gameObjectNamePtr, methodNamePtr) {
+        var gameObjectName = UTF8ToString(gameObjectNamePtr);
+        var methodName = UTF8ToString(methodNamePtr);
+
+        if (window._unityTokenCallback) {
+            window.removeEventListener('message', window._unityTokenCallback);
+        }
+
+        window._unityTokenCallback = function(event) {
+            var message = event.data;
+            if (event.source !== window.parent || !message || message.type !== 'TokenReceived' ||
+                !message.data || typeof message.data !== 'object') {
+                return;
+            }
+
+            var json = JSON.stringify(message.data);
+            if (typeof SendMessage === 'function') {
+                SendMessage(gameObjectName, methodName, json);
+            } else if (typeof unityInstance !== 'undefined' && unityInstance && unityInstance.SendMessage) {
+                unityInstance.SendMessage(gameObjectName, methodName, json);
+            }
+        };
+
+        window.addEventListener('message', window._unityTokenCallback);
     }
 });

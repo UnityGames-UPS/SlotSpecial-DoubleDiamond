@@ -114,6 +114,8 @@ public class SocketIOManager : MonoBehaviour
 #if UNITY_WEBGL && !UNITY_EDITOR
         if (JSManager != null)
         {
+            // Register before requesting auth so an immediate host reply is received.
+            JSManager.RegisterAuthTokenListener(gameObject.name);
             JSManager.SendCustomMessage("authToken");
         }
 #else
